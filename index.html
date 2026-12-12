@@ -1,0 +1,2117 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Stash — Personal Life OS, Vault & Live Radar</title>
+
+  <!-- Tailwind & Icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Leaflet Interactive Map (Free OpenStreetMap, No API Key Required) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Real Scannable QR Code Generator -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- Real Client-Side OCR Engine (Tesseract.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+            display: ['Space Grotesk', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-primary: #F8F9FA;
+      --bg-secondary: #FFFFFF;
+      --bg-tertiary: #F1F3F5;
+      --border-color: #E2E8F0;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #94A3B8;
+      --accent: #0F172A;
+      --accent-fg: #FFFFFF;
+    }
+
+    html.theme-slate {
+      --bg-primary: #111318;
+      --bg-secondary: #181B22;
+      --bg-tertiary: #222630;
+      --border-color: #2A2F3D;
+      --text-primary: #F1F5F9;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --accent: #F8FAFC;
+      --accent-fg: #0F172A;
+    }
+
+    html.theme-oled {
+      --bg-primary: #000000;
+      --bg-secondary: #08080A;
+      --bg-tertiary: #121216;
+      --border-color: #1F1F24;
+      --text-primary: #FFFFFF;
+      --text-secondary: #A1A1AA;
+      --text-muted: #52525B;
+      --accent: #FFFFFF;
+      --accent-fg: #000000;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      transition: background-color 0.2s ease, color 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .bg-app-primary { background-color: var(--bg-primary); }
+    .bg-app-secondary { background-color: var(--bg-secondary); }
+    .bg-app-tertiary { background-color: var(--bg-tertiary); }
+    .border-app { border-color: var(--border-color); }
+    .text-app-primary { color: var(--text-primary); }
+    .text-app-secondary { color: var(--text-secondary); }
+    .text-app-muted { color: var(--text-muted); }
+    .bg-app-accent { background-color: var(--accent); color: var(--accent-fg); }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Dark Mode Leaflet Map Tiles Adaptation */
+    html.dark .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+    }
+    .leaflet-container {
+      font-family: 'Inter', sans-serif !important;
+      z-index: 10;
+    }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .recording-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2px solid #EF4444;
+      animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col md:flex-row selection:bg-emerald-500/20">
+
+  <!-- Desktop Sidebar -->
+  <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-app bg-app-secondary z-30">
+    <div class="p-5 flex items-center justify-between border-b border-app">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-app-accent flex items-center justify-center font-mono font-bold text-sm tracking-tighter">
+          S.
+        </div>
+        <div>
+          <h1 id="workspace-title" class="font-display font-bold text-base tracking-tight leading-none">STASH</h1>
+          <span class="font-mono text-[10px] text-app-muted uppercase tracking-widest">Life OS v4.0</span>
+        </div>
+      </div>
+      <button onclick="openPinModal()" id="vault-lock-btn" title="Vault Lock Status" class="p-1.5 rounded-lg border border-app hover:bg-app-tertiary text-app-secondary transition">
+        <i data-lucide="unlock" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+      <button onclick="setTab('all')" data-nav="all" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="layout-grid" class="w-4 h-4"></i> All Feed</span>
+        <span id="badge-all" class="font-mono text-xs px-1.5 py-0.5 rounded bg-app-tertiary text-app-secondary">0</span>
+      </button>
+      <button onclick="setTab('radar')" data-nav="radar" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="radar" class="w-4 h-4 text-emerald-500"></i> Family & Device Radar</span>
+        <span id="badge-radar" class="font-mono text-xs px-1.5 py-0.5 rounded bg-app-tertiary text-app-secondary">0</span>
+      </button>
+      <button onclick="setTab('receipts')" data-nav="receipts" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4"></i> Receipts & Warranty</span>
+        <span id="badge-receipts" class="font-mono text-xs px-1.5 py-0.5 rounded bg-app-tertiary text-app-secondary">0</span>
+      </button>
+      <button onclick="setTab('subscriptions')" data-nav="subscriptions" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="repeat" class="w-4 h-4"></i> Subscription Radar</span>
+        <span id="badge-subscriptions" class="font-mono text-xs px-1.5 py-0.5 rounded bg-app-tertiary text-app-secondary">0</span>
+      </button>
+      <button onclick="setTab('vault')" data-nav="vault" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="key-round" class="w-4 h-4"></i> Quick Vault & Wi-Fi</span>
+        <span id="badge-vault" class="font-mono text-xs px-1.5 py-0.5 rounded bg-app-tertiary text-app-secondary">0</span>
+      </button>
+      <button onclick="setTab('shared')" data-nav="shared" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> Shared & Bill Split</span>
+        <span id="badge-shared" class="font-mono text-xs px-1.5 py-0.5 rounded bg-app-tertiary text-app-secondary">0</span>
+      </button>
+    </nav>
+
+    <!-- Bottom Controls -->
+    <div class="p-3 border-t border-app space-y-2.5">
+      <!-- 3-Way Theme Switcher -->
+      <div class="bg-app-tertiary p-1 rounded-xl grid grid-cols-3 gap-1 border border-app">
+        <button onclick="setTheme('light')" id="theme-btn-light" class="theme-btn py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition">
+          <i data-lucide="sun" class="w-3.5 h-3.5"></i> Paper
+        </button>
+        <button onclick="setTheme('slate')" id="theme-btn-slate" class="theme-btn py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition">
+          <i data-lucide="moon" class="w-3.5 h-3.5"></i> Slate
+        </button>
+        <button onclick="setTheme('oled')" id="theme-btn-oled" class="theme-btn py-1.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1 transition">
+          <i data-lucide="contrast" class="w-3.5 h-3.5"></i> OLED
+        </button>
+      </div>
+
+      <!-- Setup, Alerts & Encrypted Backup -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <button onclick="openSetupWizard(0)" class="py-1.5 px-2 rounded-lg border border-app bg-app-primary hover:bg-app-tertiary text-[11px] font-mono flex items-center justify-center gap-1 transition">
+          <i data-lucide="sparkles" class="w-3 h-3"></i> Setup
+        </button>
+        <button onclick="requestNotifPermission()" class="py-1.5 px-2 rounded-lg border border-app bg-app-primary hover:bg-app-tertiary text-[11px] font-mono flex items-center justify-center gap-1 transition">
+          <i data-lucide="bell-ring" class="w-3 h-3"></i> Alerts
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5">
+        <button onclick="openBackupModal('export')" class="py-1.5 px-2 rounded-lg border border-app bg-app-primary hover:bg-app-tertiary text-[11px] font-mono flex items-center justify-center gap-1 transition">
+          <i data-lucide="shield" class="w-3 h-3 text-emerald-500"></i> Backup
+        </button>
+        <button onclick="openBackupModal('import')" class="py-1.5 px-2 rounded-lg border border-app bg-app-primary hover:bg-app-tertiary text-[11px] font-mono flex items-center justify-center gap-1 transition">
+          <i data-lucide="upload" class="w-3 h-3"></i> Restore
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 md:pl-64 flex flex-col min-h-screen pb-24 md:pb-10">
+
+    <!-- Top Header + Global Search -->
+    <header class="sticky top-0 z-20 bg-app-primary/90 backdrop-blur-md border-b border-app px-4 md:px-8 py-3.5">
+      <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+        <!-- Mobile Logo -->
+        <div class="flex items-center gap-2 md:hidden">
+          <div class="w-7 h-7 rounded-lg bg-app-accent flex items-center justify-center font-mono font-bold text-xs">S.</div>
+          <span id="mobile-workspace-title" class="font-display font-bold text-sm tracking-tight">STASH</span>
+        </div>
+
+        <!-- Global Search Bar -->
+        <div class="relative flex-1 max-w-xl">
+          <i data-lucide="search" class="w-4 h-4 text-app-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input
+            id="global-search"
+            type="text"
+            oninput="handleSearch(this.value)"
+            placeholder="Search receipts, OCR text, Wi-Fi, devices... (Ctrl+K)"
+            class="w-full pl-10 pr-12 py-2 rounded-xl border border-app bg-app-secondary text-sm placeholder:text-app-muted focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition"
+          />
+          <kbd class="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] px-1.5 py-0.5 rounded border border-app text-app-muted">⌘K</kbd>
+        </div>
+
+        <!-- Mobile Quick Controls -->
+        <div class="flex items-center gap-1.5 md:hidden">
+          <button onclick="openBackupModal('export')" class="p-2 rounded-xl border border-app bg-app-secondary text-app-secondary" title="Encrypted Backup">
+            <i data-lucide="shield" class="w-4 h-4 text-emerald-500"></i>
+          </button>
+          <button onclick="openSetupWizard(0)" class="p-2 rounded-xl border border-app bg-app-secondary text-app-secondary" title="Setup Wizard">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+          </button>
+          <button onclick="cycleTheme()" class="p-2 rounded-xl border border-app bg-app-secondary text-app-secondary" title="Switch Theme">
+            <i data-lucide="sun-moon" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Live Beacon Status Pill (Desktop) -->
+        <button onclick="setTab('radar')" class="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full border border-app bg-app-secondary text-xs font-mono text-app-secondary hover:border-emerald-500/50 transition">
+          <span id="header-beacon-dot" class="w-2 h-2 rounded-full bg-app-muted"></span>
+          <span id="header-beacon-text">Radar Standby</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Content Container -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 md:px-8 pt-6 space-y-6">
+
+      <!-- Expiring / Renewal Alert Radar Banner -->
+      <div id="alert-banner-container"></div>
+
+      <!-- Universal Quick-Capture Bar -->
+      <section class="rounded-2xl border border-app bg-app-secondary p-3.5 shadow-sm">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <input
+              id="omni-input"
+              type="text"
+              onkeydown="if(event.key==='Enter') processOmniInput()"
+              placeholder="Paste URL, Google Maps link, '€25 lunch with Alex', 'wifi: Home / Pass', or note..."
+              class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-app bg-app-primary text-sm placeholder:text-app-muted focus:outline-none focus:border-emerald-500 transition"
+            />
+            <button
+              id="voice-btn"
+              onclick="toggleVoiceCapture()"
+              title="Voice-to-Note"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-app-muted hover:text-app-primary transition"
+            >
+              <i data-lucide="mic" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              onclick="quickDropPin()"
+              title="Drop Current GPS Pin"
+              class="px-3 py-2.5 rounded-xl border border-app bg-app-primary hover:bg-app-tertiary text-xs font-medium flex items-center gap-1.5 transition"
+            >
+              <i data-lucide="map-pin" class="w-4 h-4 text-sky-400"></i>
+              <span class="hidden sm:inline">Drop Pin</span>
+            </button>
+            <label class="px-3 py-2.5 rounded-xl border border-app bg-app-primary hover:bg-app-tertiary text-xs font-medium flex items-center gap-1.5 cursor-pointer transition">
+              <i data-lucide="scan-line" class="w-4 h-4 text-emerald-500"></i>
+              <span>OCR Scan</span>
+              <input type="file" accept="image/*" onchange="handleImageUpload(event)" class="hidden" />
+            </label>
+            <button
+              onclick="processOmniInput()"
+              class="px-4 py-2.5 rounded-xl bg-app-accent text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition"
+            >
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Stash</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- OCR Live Progress Bar -->
+        <div id="ocr-progress-wrap" class="hidden mt-2.5 space-y-1">
+          <div class="flex justify-between font-mono text-[10px] text-emerald-500">
+            <span id="ocr-status-label">Initializing local OCR engine...</span>
+            <span id="ocr-pct-label">0%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-app-tertiary overflow-hidden">
+            <div id="ocr-bar" class="h-full bg-emerald-500 transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Smart Syntax Hints -->
+        <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-app-muted">
+          <span>Try:</span>
+          <button onclick="fillOmni('€24.50 lunch with Alex')" class="px-2 py-0.5 rounded bg-app-tertiary hover:text-app-primary transition">€24.50 lunch with Alex</button>
+          <button onclick="fillOmni('wifi: Guest_5G / Autumn2026')" class="px-2 py-0.5 rounded bg-app-tertiary hover:text-app-primary transition">wifi: Guest_5G / Autumn2026</button>
+          <button onclick="fillOmni('37.9838, 23.7275')" class="px-2 py-0.5 rounded bg-app-tertiary hover:text-app-primary transition">37.9838, 23.7275</button>
+          <button onclick="fillOmni('remind me tomorrow check warranty')" class="px-2 py-0.5 rounded bg-app-tertiary hover:text-app-primary transition">remind me...</button>
+        </div>
+      </section>
+
+      <!-- Dynamic View Container -->
+      <div id="view-container" class="space-y-6"></div>
+
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-app-secondary/95 backdrop-blur-md border-t border-app z-30 px-1.5 py-1.5 flex justify-around">
+    <button onclick="setTab('all')" data-nav="all" class="nav-btn-mobile flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-medium">
+      <i data-lucide="layout-grid" class="w-4 h-4"></i> Feed
+    </button>
+    <button onclick="setTab('radar')" data-nav="radar" class="nav-btn-mobile flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-medium">
+      <i data-lucide="radar" class="w-4 h-4"></i> Radar
+    </button>
+    <button onclick="setTab('receipts')" data-nav="receipts" class="nav-btn-mobile flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-medium">
+      <i data-lucide="shield-check" class="w-4 h-4"></i> Receipts
+    </button>
+    <button onclick="setTab('subscriptions')" data-nav="subscriptions" class="nav-btn-mobile flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-medium">
+      <i data-lucide="repeat" class="w-4 h-4"></i> Subs
+    </button>
+    <button onclick="setTab('vault')" data-nav="vault" class="nav-btn-mobile flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-medium">
+      <i data-lucide="key-round" class="w-4 h-4"></i> Vault
+    </button>
+    <button onclick="setTab('shared')" data-nav="shared" class="nav-btn-mobile flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-medium">
+      <i data-lucide="users" class="w-4 h-4"></i> Split
+    </button>
+  </nav>
+
+  <!-- Guided First-Time Setup Wizard Modal -->
+  <div id="setup-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-2xl border border-app bg-app-secondary p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-app pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-md bg-app-accent flex items-center justify-center font-mono text-xs font-bold">S.</span>
+          <span class="font-display font-bold text-sm">Personalize Your Vault</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="wizard-step-indicator" class="font-mono text-xs text-app-muted">Step 1 of 4</span>
+          <button onclick="closeSetupWizard()" class="text-app-muted hover:text-app-primary p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+
+      <div id="wizard-body" class="space-y-4"></div>
+
+      <div class="flex items-center justify-between pt-3 border-t border-app">
+        <button onclick="skipSetupWizard()" class="text-xs font-mono text-app-muted hover:text-app-primary">Skip All & Start Empty</button>
+        <div id="wizard-footer-btns" class="flex items-center gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vault PIN Modal -->
+  <div id="pin-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl border border-app bg-app-secondary p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-base">Privacy Vault Lock</h3>
+        <button onclick="closePinModal()" class="text-app-muted hover:text-app-primary"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-app-secondary">Set or enter a 4-digit PIN to blur sensitive Wi-Fi passwords, codes, and coordinates.</p>
+      <input id="pin-input" type="password" maxlength="4" placeholder="••••" class="w-full text-center font-mono text-2xl tracking-[0.5em] py-2.5 rounded-xl border border-app bg-app-primary focus:outline-none" />
+      <div class="flex gap-2">
+        <button onclick="toggleVaultLock()" class="flex-1 py-2 rounded-xl bg-app-accent text-xs font-semibold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scannable Wi-Fi QR Modal -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl border border-app bg-app-secondary p-6 text-center space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <span class="font-mono text-xs uppercase text-emerald-500 font-semibold">Camera-Scannable Wi-Fi</span>
+        <button onclick="document.getElementById('qr-modal').classList.add('hidden')" class="text-app-muted hover:text-app-primary"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="qr-canvas-box" class="mx-auto w-48 h-48 bg-white p-3 rounded-xl flex items-center justify-center border border-app"></div>
+      <div>
+        <h4 id="qr-ssid" class="font-display font-bold text-base"></h4>
+        <p id="qr-pass" class="font-mono text-xs text-app-secondary mt-0.5"></p>
+        <p class="text-[11px] text-app-muted mt-2">Point any iPhone or Android camera to join automatically.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- AES-GCM Encrypted Backup / Restore Modal -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl border border-app bg-app-secondary p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-app pb-3">
+        <h3 id="backup-modal-title" class="font-display font-bold text-base">Encrypted Vault Backup</h3>
+        <button onclick="document.getElementById('backup-modal').classList.add('hidden')" class="text-app-muted hover:text-app-primary"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="backup-modal-body" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 translate-y-16 opacity-0 pointer-events-none transition-all duration-300">
+    <div class="px-4 py-2.5 rounded-xl border border-app bg-app-secondary shadow-lg flex items-center gap-2 text-xs font-medium">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+      <span id="toast-msg">Saved to Stash</span>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'stash_life_os_v4';
+
+    const DEFAULT_STATE = {
+      theme: 'oled',
+      activeTab: 'all',
+      filterPill: 'all',
+      searchQuery: '',
+      vaultLocked: false,
+      vaultPin: '',
+      setupCompleted: false,
+      profile: {
+        name: '',
+        currency: '€'
+      },
+      items: [],
+      subscriptions: [],
+      trackedEntities: [], // { id, name, category: 'family'|'device'|'vehicle'|'pin', lat, lng, note, updatedAt, battery }
+      sharedSpaces: [
+        {
+          id: 'space_default',
+          title: 'General Shared Space',
+          items: [],
+          expenses: []
+        }
+      ],
+      activeSpaceId: 'space_default'
+    };
+
+    let state = loadState();
+    let wizardStep = 0;
+    let watchId = null;
+    let myCoords = null;
+    let radarMap = null;
+    let radarMarkers = [];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return { ...DEFAULT_STATE, ...parsed };
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateBadges();
+      updateWorkspaceHeader();
+      renderAlertBanner();
+    }
+
+    function getActiveSpace() {
+      let sp = state.sharedSpaces.find(s => s.id === state.activeSpaceId);
+      if (!sp) {
+        if (!state.sharedSpaces.length) {
+          state.sharedSpaces.push({ id: 'space_default', title: 'General Shared Space', items: [], expenses: [] });
+        }
+        sp = state.sharedSpaces[0];
+        state.activeSpaceId = sp.id;
+      }
+      return sp;
+    }
+
+    function updateWorkspaceHeader() {
+      const label = state.profile?.name ? `${state.profile.name.toUpperCase()}'S STASH` : 'STASH';
+      document.getElementById('workspace-title').textContent = label;
+      document.getElementById('mobile-workspace-title').textContent = label;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('translate-y-16', 'opacity-0');
+      setTimeout(() => toast.classList.add('translate-y-16', 'opacity-0'), 2600);
+    }
+
+    // Check Incoming Shared Live Ping Link (#ping=base64)
+    function checkIncomingPingHash() {
+      try {
+        if (window.location.hash && window.location.hash.startsWith('#ping=')) {
+          const encoded = decodeURIComponent(window.location.hash.slice(6));
+          const payload = JSON.parse(atob(encoded));
+          if (payload && typeof payload.lat === 'number' && typeof payload.lng === 'number') {
+            upsertTrackedEntity({
+              name: payload.name || 'Shared Beacon',
+              category: payload.category || 'family',
+              lat: payload.lat,
+              lng: payload.lng,
+              note: payload.note || 'Received via Live Ping Link',
+              battery: payload.battery || null
+            });
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            state.activeTab = 'radar';
+            showToast(`Updated live location for ${payload.name || 'Shared Beacon'}`);
+          }
+        }
+      } catch (e) {}
+    }
+
+    // Dynamic PWA Manifest Registration
+    (function registerDynamicPWA() {
+      try {
+        const manifest = {
+          name: 'Stash — Personal Life OS & Live Radar',
+          short_name: 'Stash',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#000000',
+          theme_color: '#000000',
+          icons: [{
+            src: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#000"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="monospace" font-weight="bold" font-size="96">S.</text></svg>'),
+            sizes: '192x192',
+            type: 'image/svg+xml'
+          }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {}
+    })();
+
+    // Browser Notifications
+    function requestNotifPermission() {
+      if (!('Notification' in window)) {
+        showToast('Browser notifications not supported');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') {
+          showToast('Desktop/Mobile alerts enabled');
+          new Notification('Stash Alerts Active', { body: 'You will be notified about reminders, location pings, and expiring warranties.' });
+        } else {
+          showToast('Notification permission denied');
+        }
+      });
+    }
+
+    // Expiry & Renewal Alert Radar Banner
+    function renderAlertBanner() {
+      const container = document.getElementById('alert-banner-container');
+      const cur = state.profile.currency || '€';
+      const alerts = [];
+
+      state.items.forEach(item => {
+        if (item.type === 'receipt' && typeof item.returnDaysLeft === 'number' && item.returnDaysLeft <= 3) {
+          alerts.push(`Return window for "${item.title}" ends in ${item.returnDaysLeft} day(s).`);
+        }
+      });
+
+      const now = Date.now();
+      state.subscriptions.forEach(sub => {
+        if (sub.nextDate) {
+          const diffDays = Math.ceil((new Date(sub.nextDate).getTime() - now) / 86400000);
+          if (diffDays >= 0 && diffDays <= 2) {
+            alerts.push(`${sub.name} (${cur}${Number(sub.cost).toFixed(2)}) renews ${diffDays === 0 ? 'today' : 'in ' + diffDays + 'd'}.`);
+          }
+        }
+      });
+
+      if (!alerts.length) {
+        container.innerHTML = '';
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex items-start gap-3">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+          <div class="text-xs space-y-1">
+            <p class="font-mono font-semibold text-amber-500 uppercase text-[10px]">Upcoming Deadlines & Renewals</p>
+            ${alerts.map(a => `<p class="text-app-primary">${escapeHtml(a)}</p>`).join('')}
+          </div>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    // Theme Engine
+    function setTheme(theme) {
+      state.theme = theme;
+      const html = document.documentElement;
+      html.classList.remove('theme-slate', 'theme-oled', 'dark');
+      if (theme === 'slate') html.classList.add('theme-slate', 'dark');
+      if (theme === 'oled') html.classList.add('theme-oled', 'dark');
+
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.classList.remove('bg-app-secondary', 'text-app-primary', 'shadow-sm');
+        btn.classList.add('text-app-secondary');
+      });
+      const activeBtn = document.getElementById(`theme-btn-${theme}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-app-secondary', 'text-app-primary', 'shadow-sm');
+        activeBtn.classList.remove('text-app-secondary');
+      }
+      saveState();
+    }
+
+    function cycleTheme() {
+      const order = ['light', 'slate', 'oled'];
+      const next = order[(order.indexOf(state.theme) + 1) % order.length];
+      setTheme(next);
+      showToast(`Theme: ${next.toUpperCase()}`);
+    }
+
+    // Guided Setup Wizard
+    function openSetupWizard(step = 0) {
+      wizardStep = step;
+      document.getElementById('setup-modal').classList.remove('hidden');
+      renderWizardStep();
+    }
+
+    function closeSetupWizard() {
+      state.setupCompleted = true;
+      saveState();
+      document.getElementById('setup-modal').classList.add('hidden');
+      renderView();
+    }
+
+    function skipSetupWizard() {
+      closeSetupWizard();
+      showToast('Started with a clean workspace');
+    }
+
+    function renderWizardStep() {
+      const body = document.getElementById('wizard-body');
+      const footer = document.getElementById('wizard-footer-btns');
+      document.getElementById('wizard-step-indicator').textContent = `Step ${wizardStep + 1} of 4`;
+
+      if (wizardStep === 0) {
+        body.innerHTML = `
+          <div>
+            <h3 class="font-display font-bold text-lg">Welcome to Stash</h3>
+            <p class="text-xs text-app-secondary mt-1">Configure your personal workspace & live radar identity. Everything stays locally on your device.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-mono text-app-secondary mb-1">Your Name / Device Beacon Label</label>
+              <input id="wiz-name" type="text" value="${escapeHtml(state.profile.name)}" placeholder="e.g., Alex" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-mono text-app-secondary mb-1">Default Currency</label>
+              <select id="wiz-currency" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none">
+                <option value="€" ${state.profile.currency === '€' ? 'selected' : ''}>€ EUR (Euro)</option>
+                <option value="$" ${state.profile.currency === '$' ? 'selected' : ''}>$ USD (US Dollar)</option>
+                <option value="£" ${state.profile.currency === '£' ? 'selected' : ''}>£ GBP (British Pound)</option>
+              </select>
+            </div>
+          </div>
+        `;
+        footer.innerHTML = `<button onclick="saveWizardStep0()" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Next →</button>`;
+      } else if (wizardStep === 1) {
+        body.innerHTML = `
+          <div>
+            <h3 class="font-display font-bold text-lg">Save Your Home / Guest Wi-Fi</h3>
+            <p class="text-xs text-app-secondary mt-1">Generates a standard camera-scannable Wi-Fi QR pass for guests.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-mono text-app-secondary mb-1">Network Name (SSID)</label>
+              <input id="wiz-ssid" type="text" placeholder="e.g., Home_5G" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-mono text-app-secondary mb-1">Wi-Fi Password</label>
+              <input id="wiz-wpass" type="text" placeholder="Enter Wi-Fi password" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+            </div>
+          </div>
+        `;
+        footer.innerHTML = `
+          <button onclick="wizardStep = 2; renderWizardStep();" class="px-3 py-2 rounded-xl border border-app text-xs font-medium">Skip</button>
+          <button onclick="saveWizardStep1()" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Save & Next →</button>
+        `;
+      } else if (wizardStep === 2) {
+        body.innerHTML = `
+          <div>
+            <h3 class="font-display font-bold text-lg">Track a Recurring Subscription</h3>
+            <p class="text-xs text-app-secondary mt-1">Log a monthly service to calculate your monthly and yearly burn rate.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-mono text-app-secondary mb-1">Service Name</label>
+              <input id="wiz-sub-name" type="text" placeholder="e.g., Spotify Duo" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-mono text-app-secondary mb-1">Monthly Cost (${state.profile.currency})</label>
+                <input id="wiz-sub-cost" type="number" step="0.01" placeholder="9.99" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-mono text-app-secondary mb-1">Next Renewal Date</label>
+                <input id="wiz-sub-date" type="date" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+              </div>
+            </div>
+          </div>
+        `;
+        footer.innerHTML = `
+          <button onclick="wizardStep = 3; renderWizardStep();" class="px-3 py-2 rounded-xl border border-app text-xs font-medium">Skip</button>
+          <button onclick="saveWizardStep2()" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Save & Next →</button>
+        `;
+      } else if (wizardStep === 3) {
+        body.innerHTML = `
+          <div>
+            <h3 class="font-display font-bold text-lg">Log a Receipt or Warranty</h3>
+            <p class="text-xs text-app-secondary mt-1">Track return windows and 24-month electronics warranties automatically.</p>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-mono text-app-secondary mb-1">Product or Item Name</label>
+              <input id="wiz-rec-title" type="text" placeholder="e.g., Wireless Headphones" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-mono text-app-secondary mb-1">Store / Retailer</label>
+                <input id="wiz-rec-store" type="text" placeholder="e.g., Plaisio / Amazon" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-mono text-app-secondary mb-1">Amount Paid (${state.profile.currency})</label>
+                <input id="wiz-rec-amount" type="number" step="0.01" placeholder="89.00" class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-sm focus:outline-none" />
+              </div>
+            </div>
+          </div>
+        `;
+        footer.innerHTML = `
+          <button onclick="closeSetupWizard()" class="px-3 py-2 rounded-xl border border-app text-xs font-medium">Finish</button>
+          <button onclick="saveWizardStep3()" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Save & Finish ✓</button>
+        `;
+      }
+      lucide.createIcons();
+    }
+
+    function saveWizardStep0() {
+      state.profile.name = document.getElementById('wiz-name').value.trim();
+      state.profile.currency = document.getElementById('wiz-currency').value;
+      saveState();
+      wizardStep = 1;
+      renderWizardStep();
+    }
+
+    function saveWizardStep1() {
+      const ssid = document.getElementById('wiz-ssid').value.trim();
+      const pass = document.getElementById('wiz-wpass').value.trim();
+      if (ssid) {
+        state.items.unshift({
+          id: Date.now().toString(),
+          type: 'wifi',
+          title: ssid,
+          password: pass || '',
+          sensitive: true,
+          createdAt: new Date().toISOString()
+        });
+        saveState();
+      }
+      wizardStep = 2;
+      renderWizardStep();
+    }
+
+    function saveWizardStep2() {
+      const name = document.getElementById('wiz-sub-name').value.trim();
+      const cost = parseFloat(document.getElementById('wiz-sub-cost').value);
+      const nextDate = document.getElementById('wiz-sub-date').value || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+      if (name && !isNaN(cost)) {
+        state.subscriptions.push({
+          id: 'sub_' + Date.now(),
+          name,
+          cost,
+          nextDate,
+          cancelFlag: false
+        });
+        saveState();
+      }
+      wizardStep = 3;
+      renderWizardStep();
+    }
+
+    function saveWizardStep3() {
+      const title = document.getElementById('wiz-rec-title').value.trim();
+      const store = document.getElementById('wiz-rec-store').value.trim() || 'Store';
+      const amountVal = parseFloat(document.getElementById('wiz-rec-amount').value);
+      if (title) {
+        state.items.unshift({
+          id: Date.now().toString(),
+          type: 'receipt',
+          title,
+          store,
+          amount: !isNaN(amountVal) ? `${state.profile.currency}${amountVal.toFixed(2)}` : '',
+          returnDaysLeft: 14,
+          warrantyMonths: 24,
+          ocrText: `${store} — ${title}`,
+          createdAt: new Date().toISOString()
+        });
+        saveState();
+      }
+      closeSetupWizard();
+      showToast('Workspace ready!');
+    }
+
+    // Navigation & Filtering
+    function setTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === tab;
+        btn.classList.toggle('bg-app-tertiary', active);
+        btn.classList.toggle('text-app-primary', active);
+        btn.classList.toggle('text-app-secondary', !active);
+      });
+      document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+        const active = btn.dataset.nav === tab;
+        btn.classList.toggle('text-app-primary', active);
+        btn.classList.toggle('text-app-muted', !active);
+      });
+      renderView();
+    }
+
+    function setFilterPill(pill) {
+      state.filterPill = pill;
+      renderView();
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val.toLowerCase().trim();
+      renderView();
+    }
+
+    function fillOmni(text) {
+      const input = document.getElementById('omni-input');
+      input.value = text;
+      input.focus();
+    }
+
+    // Live Location & Device Radar Logic
+    function toggleLiveBeacon() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        document.getElementById('header-beacon-dot').className = 'w-2 h-2 rounded-full bg-app-muted';
+        document.getElementById('header-beacon-text').textContent = 'Radar Standby';
+        showToast('Live GPS broadcast paused');
+        renderView();
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showToast('Geolocation not supported in this browser');
+        return;
+      }
+
+      showToast('Acquiring live GPS signal...');
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          myCoords = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+            accuracy: Math.round(pos.coords.accuracy || 0)
+          };
+          let batteryPct = null;
+          try {
+            if (navigator.getBattery) {
+              const b = await navigator.getBattery();
+              batteryPct = Math.round(b.level * 100);
+            }
+          } catch (e) {}
+
+          const myLabel = state.profile.name ? `${state.profile.name} (This Device)` : 'My Live Device';
+          upsertTrackedEntity({
+            id: 'self_beacon',
+            name: myLabel,
+            category: 'device',
+            lat: myCoords.lat,
+            lng: myCoords.lng,
+            note: `Live GPS (±${myCoords.accuracy}m)`,
+            battery: batteryPct
+          });
+
+          document.getElementById('header-beacon-dot').className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+          document.getElementById('header-beacon-text').textContent = 'Live GPS Active';
+          if (state.activeTab === 'radar') renderView();
+        },
+        (err) => {
+          watchId = null;
+          showToast('Location permission required for live radar');
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    }
+
+    function quickDropPin() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation unavailable');
+        return;
+      }
+      showToast('Getting current coordinates...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          const label = `Pinned Spot (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+          upsertTrackedEntity({
+            name: label,
+            category: 'pin',
+            lat,
+            lng,
+            note: 'Dropped via Quick Pin'
+          });
+          setTab('radar');
+          showToast('Location pin saved to Radar');
+        },
+        () => showToast('Could not read GPS location')
+      );
+    }
+
+    function upsertTrackedEntity(entry) {
+      const idx = state.trackedEntities.findIndex(e => (entry.id && e.id === entry.id) || e.name.toLowerCase() === entry.name.toLowerCase());
+      const record = {
+        id: entry.id || 'loc_' + Date.now(),
+        name: entry.name,
+        category: entry.category || 'family',
+        lat: Number(entry.lat),
+        lng: Number(entry.lng),
+        note: entry.note || '',
+        battery: entry.battery ?? null,
+        updatedAt: new Date().toISOString()
+      };
+      if (idx >= 0) {
+        state.trackedEntities[idx] = { ...state.trackedEntities[idx], ...record };
+      } else {
+        state.trackedEntities.unshift(record);
+      }
+      saveState();
+    }
+
+    function addManualTrackedLocation() {
+      const name = document.getElementById('rad-name').value.trim();
+      const category = document.getElementById('rad-cat').value;
+      const coordInput = document.getElementById('rad-coords').value.trim();
+      const note = document.getElementById('rad-note').value.trim();
+
+      if (!name || !coordInput) {
+        showToast('Enter a name and coordinates or Maps link');
+        return;
+      }
+
+      const parsed = parseCoordinatesFromText(coordInput);
+      if (!parsed) {
+        showToast('Invalid coordinates or Google Maps link');
+        return;
+      }
+
+      upsertTrackedEntity({
+        name,
+        category,
+        lat: parsed.lat,
+        lng: parsed.lng,
+        note: note || 'Added to Radar'
+      });
+      renderView();
+      showToast(`${name} added to Live Radar`);
+    }
+
+    function removeTrackedEntity(id) {
+      state.trackedEntities = state.trackedEntities.filter(e => e.id !== id);
+      saveState();
+      renderView();
+      showToast('Removed from Radar');
+    }
+
+    function copyLivePingLink(entityId) {
+      const ent = state.trackedEntities.find(e => e.id === entityId);
+      if (!ent) return;
+      const payload = {
+        name: ent.name,
+        category: ent.category,
+        lat: ent.lat,
+        lng: ent.lng,
+        note: ent.note,
+        battery: ent.battery
+      };
+      const hash = '#ping=' + encodeURIComponent(btoa(JSON.stringify(payload)));
+      const shareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      navigator.clipboard?.writeText(shareUrl);
+      showToast(`Live Ping Link copied for ${ent.name}`);
+    }
+
+    function parseCoordinatesFromText(str) {
+      // 1. Check for Stash #ping= link
+      const pingMatch = str.match(/#ping=([A-Za-z0-9%+/=]+)/);
+      if (pingMatch) {
+        try {
+          const decoded = JSON.parse(atob(decodeURIComponent(pingMatch[1])));
+          if (typeof decoded.lat === 'number' && typeof decoded.lng === 'number') {
+            return { lat: decoded.lat, lng: decoded.lng, name: decoded.name, note: decoded.note };
+          }
+        } catch (e) {}
+      }
+
+      // 2. Check for Google Maps URL (@lat,lng or q=lat,lng)
+      const mapsAtMatch = str.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (mapsAtMatch) {
+        return { lat: parseFloat(mapsAtMatch[1]), lng: parseFloat(mapsAtMatch[2]) };
+      }
+      const mapsQMatch = str.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (mapsQMatch) {
+        return { lat: parseFloat(mapsQMatch[1]), lng: parseFloat(mapsQMatch[2]) };
+      }
+
+      // 3. Raw "lat, lng"
+      const rawMatch = str.match(/^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
+      if (rawMatch) {
+        return { lat: parseFloat(rawMatch[1]), lng: parseFloat(rawMatch[2]) };
+      }
+      return null;
+    }
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function initRadarMap() {
+      const mapEl = document.getElementById('radar-map');
+      if (!mapEl || !window.L) return;
+
+      if (radarMap) {
+        radarMap.remove();
+        radarMap = null;
+      }
+
+      const entities = state.trackedEntities;
+      const center = entities.length ? [entities[0].lat, entities[0].lng] : [37.9838, 23.7275];
+      const zoom = entities.length ? 14 : 5;
+
+      radarMap = L.map('radar-map', { zoomControl: true }).setView(center, zoom);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(radarMap);
+
+      radarMarkers = [];
+      const bounds = [];
+
+      entities.forEach(ent => {
+        const color = ent.category === 'family' ? '#10B981' : ent.category === 'device' ? '#38BDF8' : ent.category === 'vehicle' ? '#F59E0B' : '#A855F7';
+        const iconHtml = `<div style="background:${color};width:16px;height:16px;border-radius:9999px;border:3px solid #fff;box-shadow:0 0 12px ${color};"></div>`;
+        const customIcon = L.divIcon({ html: iconHtml, className: '', iconSize: [16, 16], iconAnchor: [8, 8] });
+
+        const marker = L.marker([ent.lat, ent.lng], { icon: customIcon }).addTo(radarMap);
+        marker.bindPopup(`<strong>${escapeHtml(ent.name)}</strong><br/><small>${escapeHtml(ent.note || '')}</small>`);
+        radarMarkers.push({ id: ent.id, marker });
+        bounds.push([ent.lat, ent.lng]);
+      });
+
+      if (bounds.length > 1) {
+        radarMap.fitBounds(bounds, { padding: [35, 35] });
+      }
+    }
+
+    function focusEntityOnMap(id) {
+      const ent = state.trackedEntities.find(e => e.id === id);
+      if (ent && radarMap) {
+        radarMap.setView([ent.lat, ent.lng], 16, { animate: true });
+        const found = radarMarkers.find(m => m.id === id);
+        if (found) found.marker.openPopup();
+      }
+    }
+
+    // Smart Omni-Input Parser
+    function processOmniInput() {
+      const input = document.getElementById('omni-input');
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const id = Date.now().toString();
+      const now = new Date().toISOString();
+
+      // 1. Live Ping Link or Coordinates or Google Maps Location
+      const coordsParsed = parseCoordinatesFromText(raw);
+      if (coordsParsed) {
+        upsertTrackedEntity({
+          name: coordsParsed.name || `Location (${coordsParsed.lat.toFixed(4)}, ${coordsParsed.lng.toFixed(4)})`,
+          category: coordsParsed.name ? 'family' : 'pin',
+          lat: coordsParsed.lat,
+          lng: coordsParsed.lng,
+          note: coordsParsed.note || 'Parsed from Omni-Input'
+        });
+        input.value = '';
+        setTab('radar');
+        showToast('Location added to Family & Device Radar');
+        return;
+      }
+
+      // 2. Expense detection (€25 coffee with Alex)
+      const expenseMatch = raw.match(/^[€$£](\d+(?:\.\d{1,2})?)\s+(.+?)(?:\s+with\s+([a-zA-Z]+))?$/i);
+      if (expenseMatch) {
+        const amount = parseFloat(expenseMatch[1]);
+        const desc = expenseMatch[2];
+        const person = expenseMatch[3] || 'You';
+        const space = getActiveSpace();
+        space.expenses.push({
+          id: 'exp_' + id,
+          desc: desc.charAt(0).toUpperCase() + desc.slice(1),
+          amount,
+          paidBy: person
+        });
+        input.value = '';
+        saveState();
+        setTab('shared');
+        showToast(`Logged ${state.profile.currency}${amount.toFixed(2)} to "${space.title}"`);
+        return;
+      }
+
+      // 3. Wi-Fi detection
+      const wifiMatch = raw.match(/^wifi:\s*([^/]+)\s*\/\s*(.+)$/i);
+      if (wifiMatch) {
+        state.items.unshift({
+          id,
+          type: 'wifi',
+          title: wifiMatch[1].trim(),
+          password: wifiMatch[2].trim(),
+          sensitive: true,
+          createdAt: now
+        });
+        input.value = '';
+        saveState();
+        renderView();
+        showToast('Scannable Wi-Fi QR saved');
+        return;
+      }
+
+      // 4. Hex Color detection
+      if (/^#([0-9A-F]{3}){1,2}$/i.test(raw)) {
+        state.items.unshift({
+          id,
+          type: 'color',
+          title: raw.toUpperCase(),
+          hex: raw.toUpperCase(),
+          createdAt: now
+        });
+        input.value = '';
+        saveState();
+        renderView();
+        showToast('Color swatch stashed');
+        return;
+      }
+
+      // 5. Reminder detection
+      if (/^remind\s+me\s+/i.test(raw)) {
+        const clean = raw.replace(/^remind\s+me\s+/i, '');
+        state.items.unshift({
+          id,
+          type: 'reminder',
+          title: clean.charAt(0).toUpperCase() + clean.slice(1),
+          dueLabel: 'Scheduled Nudge',
+          createdAt: now
+        });
+        input.value = '';
+        saveState();
+        renderView();
+        showToast('Reminder card created');
+        return;
+      }
+
+      // 6. URL detection
+      if (/^https?:\/\//i.test(raw)) {
+        let domain = 'Link';
+        try { domain = new URL(raw).hostname.replace('www.', ''); } catch (e) {}
+        state.items.unshift({
+          id,
+          type: 'link',
+          title: raw.length > 48 ? domain + ' — Saved Link' : raw,
+          url: raw,
+          domain,
+          meta: 'Saved URL • Tap to open',
+          createdAt: now
+        });
+        input.value = '';
+        saveState();
+        renderView();
+        showToast('Link stashed');
+        return;
+      }
+
+      // 7. Default Quick Note / Secret Code
+      const isCode = /\b(pin|code|password|locker|tracking)\b/i.test(raw) || /^\d{4,8}$/.test(raw);
+      state.items.unshift({
+        id,
+        type: isCode ? 'code' : 'note',
+        title: raw,
+        sensitive: isCode,
+        createdAt: now
+      });
+      input.value = '';
+      saveState();
+      renderView();
+      showToast(isCode ? 'Code saved to Quick Vault' : 'Note stashed');
+    }
+
+    // Real Client-Side OCR Image Upload (Tesseract.js)
+    async function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      event.target.value = '';
+
+      const progressWrap = document.getElementById('ocr-progress-wrap');
+      const statusLabel = document.getElementById('ocr-status-label');
+      const pctLabel = document.getElementById('ocr-pct-label');
+      const bar = document.getElementById('ocr-bar');
+
+      progressWrap.classList.remove('hidden');
+      statusLabel.textContent = 'Reading image locally...';
+      pctLabel.textContent = '10%';
+      bar.style.width = '10%';
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        const dataUrl = e.target.result;
+        let extractedText = '';
+        let detectedAmount = '';
+        let detectedTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') || 'Scanned Receipt';
+
+        try {
+          if (window.Tesseract) {
+            const result = await Tesseract.recognize(dataUrl, 'eng', {
+              logger: m => {
+                if (m.status === 'recognizing text') {
+                  const pct = Math.round((m.progress || 0) * 100);
+                  statusLabel.textContent = 'Extracting text via local OCR...';
+                  pctLabel.textContent = `${pct}%`;
+                  bar.style.width = `${pct}%`;
+                }
+              }
+            });
+            extractedText = (result.data.text || '').replace(/\s+/g, ' ').trim();
+            const lines = (result.data.text || '').split('\n').map(l => l.trim()).filter(l => l.length > 2);
+            if (lines.length) detectedTitle = lines[0].slice(0, 42);
+            const priceMatches = extractedText.match(/[€$£]\s?\d+[.,]\d{2}|\d+[.,]\d{2}\s?[€$£]/g);
+            if (priceMatches && priceMatches.length) {
+              detectedAmount = priceMatches[priceMatches.length - 1].replace(/\s+/g, '');
+            }
+          }
+        } catch (err) {
+          extractedText = `Image saved: ${file.name}`;
+        }
+
+        progressWrap.classList.add('hidden');
+        bar.style.width = '0%';
+
+        state.items.unshift({
+          id: Date.now().toString(),
+          type: 'receipt',
+          title: detectedTitle,
+          store: 'OCR Scanned',
+          amount: detectedAmount,
+          returnDaysLeft: 14,
+          warrantyMonths: 24,
+          image: dataUrl,
+          ocrText: extractedText ? extractedText.slice(0, 180) : `Image: ${file.name}`,
+          createdAt: new Date().toISOString()
+        });
+        saveState();
+        renderView();
+        showToast('Receipt OCR extracted & saved');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Voice-to-Note
+    function toggleVoiceCapture() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('Voice input not supported in this browser');
+        return;
+      }
+      const btn = document.getElementById('voice-btn');
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      btn.classList.add('recording-pulse', 'text-red-500');
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById('omni-input').value = transcript;
+        processOmniInput();
+      };
+      recognition.onend = () => btn.classList.remove('recording-pulse', 'text-red-500');
+      recognition.onerror = () => btn.classList.remove('recording-pulse', 'text-red-500');
+      recognition.start();
+    }
+
+    // Item Actions
+    function deleteItem(id) {
+      state.items = state.items.filter(i => i.id !== id);
+      saveState();
+      renderView();
+      showToast('Item removed');
+    }
+
+    function snoozeItem(id) {
+      const item = state.items.find(i => i.id === id);
+      if (item) {
+        item.snoozed = !item.snoozed;
+        saveState();
+        renderView();
+        showToast(item.snoozed ? 'Snoozed until tomorrow' : 'Unsnoozed');
+      }
+    }
+
+    // Vault Lock
+    function openPinModal() {
+      if (state.vaultLocked) {
+        state.vaultLocked = false;
+        saveState();
+        updateLockIcon();
+        renderView();
+        showToast('Vault unlocked');
+        return;
+      }
+      document.getElementById('pin-input').value = '';
+      document.getElementById('pin-modal').classList.remove('hidden');
+      document.getElementById('pin-input').focus();
+    }
+
+    function closePinModal() {
+      document.getElementById('pin-modal').classList.add('hidden');
+    }
+
+    function toggleVaultLock() {
+      const pin = document.getElementById('pin-input').value.trim();
+      if (pin.length < 4) {
+        showToast('Enter a 4-digit PIN');
+        return;
+      }
+      state.vaultPin = pin;
+      state.vaultLocked = true;
+      saveState();
+      updateLockIcon();
+      closePinModal();
+      renderView();
+      showToast('Sensitive cards blurred');
+    }
+
+    function updateLockIcon() {
+      const btn = document.getElementById('vault-lock-btn');
+      btn.innerHTML = state.vaultLocked
+        ? '<i data-lucide="lock" class="w-4 h-4 text-amber-500"></i>'
+        : '<i data-lucide="unlock" class="w-4 h-4"></i>';
+      lucide.createIcons();
+    }
+
+    // Standard Camera-Scannable Wi-Fi QR Code Generator
+    function openQrModal(ssid, pass) {
+      document.getElementById('qr-ssid').textContent = ssid;
+      document.getElementById('qr-pass').textContent = pass ? `Password: ${pass}` : 'Open Network';
+      const box = document.getElementById('qr-canvas-box');
+      box.innerHTML = '';
+
+      const escapeWifi = str => String(str).replace(/([\\;,:"])/g, '\\$1');
+      const authType = pass ? 'WPA' : 'nopass';
+      const wifiPayload = `WIFI:T:${authType};S:${escapeWifi(ssid)};P:${escapeWifi(pass)};;`;
+
+      if (window.QRCode) {
+        new QRCode(box, {
+          text: wifiPayload,
+          width: 164,
+          height: 164,
+          colorDark: '#000000',
+          colorLight: '#FFFFFF',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        box.innerHTML = `<span class="text-xs font-mono text-black">${escapeHtml(wifiPayload)}</span>`;
+      }
+      document.getElementById('qr-modal').classList.remove('hidden');
+    }
+
+    // Subscriptions
+    function addSubscription() {
+      const name = document.getElementById('sub-name').value.trim();
+      const cost = parseFloat(document.getElementById('sub-cost').value);
+      const nextDate = document.getElementById('sub-date').value || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+      if (!name || isNaN(cost)) return;
+      state.subscriptions.push({
+        id: 'sub_' + Date.now(),
+        name,
+        cost,
+        nextDate,
+        cancelFlag: false
+      });
+      saveState();
+      renderView();
+      showToast('Subscription added');
+    }
+
+    function toggleCancelFlag(id) {
+      const sub = state.subscriptions.find(s => s.id === id);
+      if (sub) {
+        sub.cancelFlag = !sub.cancelFlag;
+        saveState();
+        renderView();
+      }
+    }
+
+    function deleteSub(id) {
+      state.subscriptions = state.subscriptions.filter(s => s.id !== id);
+      saveState();
+      renderView();
+    }
+
+    // Multiple Shared Spaces & Bill Splitter
+    function switchSharedSpace(id) {
+      state.activeSpaceId = id;
+      saveState();
+      renderView();
+    }
+
+    function createNewSharedSpace() {
+      const nameInput = document.getElementById('new-space-name');
+      const title = nameInput.value.trim();
+      if (!title) return;
+      const newSpace = {
+        id: 'space_' + Date.now(),
+        title,
+        items: [],
+        expenses: []
+      };
+      state.sharedSpaces.push(newSpace);
+      state.activeSpaceId = newSpace.id;
+      saveState();
+      renderView();
+      showToast(`Created "${title}"`);
+    }
+
+    function addSharedCheckItem() {
+      const input = document.getElementById('shared-item-input');
+      const text = input.value.trim();
+      if (!text) return;
+      const space = getActiveSpace();
+      space.items.push({ id: 'sh_' + Date.now(), text, done: false });
+      input.value = '';
+      saveState();
+      renderView();
+    }
+
+    function toggleSharedItem(id) {
+      const space = getActiveSpace();
+      const item = space.items.find(i => i.id === id);
+      if (item) {
+        item.done = !item.done;
+        saveState();
+        renderView();
+      }
+    }
+
+    function addSharedExpense() {
+      const desc = document.getElementById('exp-desc').value.trim();
+      const amount = parseFloat(document.getElementById('exp-amount').value);
+      const paidBy = document.getElementById('exp-payer').value.trim() || 'You';
+      if (!desc || isNaN(amount)) return;
+      const space = getActiveSpace();
+      space.expenses.push({ id: 'exp_' + Date.now(), desc, amount, paidBy });
+      saveState();
+      renderView();
+      showToast('Expense added to split');
+    }
+
+    function calculateSettlements(space) {
+      const exps = space.expenses || [];
+      const cur = state.profile.currency || '€';
+      if (!exps.length) return ['Add expenses above to calculate who owes whom.'];
+      const totals = {};
+      let grandTotal = 0;
+      exps.forEach(e => {
+        totals[e.paidBy] = (totals[e.paidBy] || 0) + e.amount;
+        grandTotal += e.amount;
+      });
+      const people = Object.keys(totals);
+      if (people.length === 1) {
+        return [`Total spent: ${cur}${grandTotal.toFixed(2)} by ${people[0]}. Add a second person's expense to split.`];
+      }
+      const share = grandTotal / people.length;
+      const debtors = [];
+      const creditors = [];
+      people.forEach(p => {
+        const diff = totals[p] - share;
+        if (diff < -0.01) debtors.push({ name: p, amt: -diff });
+        else if (diff > 0.01) creditors.push({ name: p, amt: diff });
+      });
+      const lines = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amt, creditors[j].amt);
+        lines.push(`${debtors[i].name} owes ${creditors[j].name} ${cur}${pay.toFixed(2)}`);
+        debtors[i].amt -= pay;
+        creditors[j].amt -= pay;
+        if (debtors[i].amt < 0.01) i++;
+        if (creditors[j].amt < 0.01) j++;
+      }
+      return lines.length ? lines : ['All settled up!'];
+    }
+
+    // AES-GCM Encrypted Backup & Restore
+    function openBackupModal(mode) {
+      const modal = document.getElementById('backup-modal');
+      const title = document.getElementById('backup-modal-title');
+      const body = document.getElementById('backup-modal-body');
+      modal.classList.remove('hidden');
+
+      if (mode === 'export') {
+        title.textContent = 'Export Vault Backup';
+        body.innerHTML = `
+          <p class="text-xs text-app-secondary">Encrypt your backup with a password (AES-256-GCM) so you can safely store it in cloud drives, or export plain JSON.</p>
+          <input id="backup-pass" type="password" placeholder="Optional encryption password..." class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+          <div class="flex gap-2 pt-1">
+            <button onclick="runExport(true)" class="flex-1 py-2.5 rounded-xl bg-app-accent text-xs font-semibold">Export Encrypted (.stash)</button>
+            <button onclick="runExport(false)" class="px-3.5 py-2.5 rounded-xl border border-app bg-app-primary text-xs font-mono">Plain JSON</button>
+          </div>
+        `;
+      } else {
+        title.textContent = 'Restore Vault Backup';
+        body.innerHTML = `
+          <p class="text-xs text-app-secondary">Select a <code class="font-mono">.stash</code> encrypted file or <code class="font-mono">.json</code> backup. Enter the password if encrypted.</p>
+          <input id="restore-pass" type="password" placeholder="Decryption password (if encrypted)..." class="w-full px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+          <label class="block w-full py-2.5 rounded-xl bg-app-accent text-xs font-semibold text-center cursor-pointer">
+            Choose Backup File
+            <input type="file" accept=".stash,.json" onchange="runImport(event)" class="hidden" />
+          </label>
+        `;
+      }
+    }
+
+    async function deriveKey(password, salt) {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function runExport(encrypted) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      if (!encrypted) {
+        downloadBlob(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }), `stash-backup-${dateStr}.json`);
+        document.getElementById('backup-modal').classList.add('hidden');
+        showToast('Plain JSON exported');
+        return;
+      }
+      const password = document.getElementById('backup-pass').value;
+      if (!password) {
+        showToast('Enter a password for encryption');
+        return;
+      }
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(password, salt);
+      const encoded = new TextEncoder().encode(JSON.stringify(state));
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+
+      const packageObj = {
+        encrypted: true,
+        salt: Array.from(salt),
+        iv: Array.from(iv),
+        data: Array.from(new Uint8Array(cipher))
+      };
+      downloadBlob(new Blob([JSON.stringify(packageObj)], { type: 'application/json' }), `stash-encrypted-${dateStr}.stash`);
+      document.getElementById('backup-modal').classList.add('hidden');
+      showToast('AES-256 encrypted backup downloaded');
+    }
+
+    async function runImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        const parsed = JSON.parse(text);
+        let restoredState = parsed;
+        if (parsed.encrypted) {
+          const password = document.getElementById('restore-pass').value;
+          if (!password) {
+            showToast('Enter decryption password first');
+            return;
+          }
+          const salt = new Uint8Array(parsed.salt);
+          const iv = new Uint8Array(parsed.iv);
+          const data = new Uint8Array(parsed.data);
+          const key = await deriveKey(password, salt);
+          const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+          restoredState = JSON.parse(new TextDecoder().decode(decrypted));
+        }
+        state = { ...DEFAULT_STATE, ...restoredState };
+        saveState();
+        setTheme(state.theme);
+        renderView();
+        document.getElementById('backup-modal').classList.add('hidden');
+        showToast('Vault restored successfully');
+      } catch (e) {
+        showToast('Failed to decrypt or invalid file');
+      }
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function updateBadges() {
+      document.getElementById('badge-all').textContent = state.items.length;
+      document.getElementById('badge-radar').textContent = state.trackedEntities.length;
+      document.getElementById('badge-receipts').textContent = state.items.filter(i => i.type === 'receipt').length;
+      document.getElementById('badge-subscriptions').textContent = state.subscriptions.length;
+      document.getElementById('badge-vault').textContent = state.items.filter(i => i.type === 'wifi' || i.type === 'code').length;
+      const totalShared = state.sharedSpaces.reduce((acc, s) => acc + s.items.length + s.expenses.length, 0);
+      document.getElementById('badge-shared').textContent = totalShared;
+    }
+
+    // Render Card Component
+    function renderCard(item) {
+      const blurClass = (item.sensitive && state.vaultLocked) ? 'blur-sm select-none' : '';
+      let badge = `<span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-app-tertiary text-app-secondary">${item.type}</span>`;
+      let bodyHtml = '';
+
+      if (item.type === 'receipt') {
+        badge = `<span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">Receipt & Warranty</span>`;
+        const pct = Math.min(100, Math.round(((item.returnDaysLeft || 14) / 30) * 100));
+        bodyHtml = `
+          <div class="mt-2 space-y-2">
+            ${item.image ? `<img src="${item.image}" class="w-full h-28 object-cover rounded-lg border border-app" />` : ''}
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-app-secondary">${escapeHtml(item.store || 'Retailer')}</span>
+              <span class="font-mono font-semibold">${escapeHtml(item.amount || '')}</span>
+            </div>
+            <div>
+              <div class="flex justify-between font-mono text-[10px] text-app-muted mb-1">
+                <span>Return: ${item.returnDaysLeft || 14}d left</span>
+                <span>Warranty: ${item.warrantyMonths || 24}m</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-app-tertiary overflow-hidden">
+                <div class="h-full bg-amber-500 rounded-full" style="width: ${pct}%"></div>
+              </div>
+            </div>
+            ${item.ocrText ? `<p class="font-mono text-[10px] text-app-muted bg-app-primary p-2 rounded-lg border border-app line-clamp-2">OCR: ${escapeHtml(item.ocrText)}</p>` : ''}
+          </div>
+        `;
+      } else if (item.type === 'wifi') {
+        badge = `<span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500">Wi-Fi QR</span>`;
+        bodyHtml = `
+          <div class="mt-2.5 flex items-center justify-between gap-2 p-2.5 rounded-xl bg-app-primary border border-app">
+            <div class="min-w-0">
+              <p class="text-[10px] font-mono text-app-muted">PASSWORD</p>
+              <p class="font-mono text-xs truncate ${blurClass}">${escapeHtml(item.password || 'Open')}</p>
+            </div>
+            <button onclick="openQrModal('${escapeHtml(item.title)}', '${escapeHtml(item.password || '')}')" class="px-2.5 py-1.5 rounded-lg bg-app-accent text-[11px] font-mono shrink-0 flex items-center gap-1">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> QR
+            </button>
+          </div>
+        `;
+      } else if (item.type === 'link') {
+        badge = `<span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-sky-500/15 text-sky-400">${escapeHtml(item.domain || 'Link')}</span>`;
+        bodyHtml = `
+          <p class="mt-1.5 text-xs text-app-secondary line-clamp-2">${escapeHtml(item.meta || '')}</p>
+          <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="mt-2.5 inline-flex items-center gap-1 text-xs font-mono text-emerald-500 hover:underline">
+            Open Link <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+          </a>
+        `;
+      } else if (item.type === 'color') {
+        bodyHtml = `
+          <div class="mt-2.5 h-16 rounded-xl border border-app flex items-end p-2" style="background-color: ${item.hex}">
+            <span class="px-2 py-0.5 rounded bg-black/70 text-white font-mono text-[11px]">${item.hex}</span>
+          </div>
+        `;
+      } else if (item.type === 'reminder') {
+        badge = `<span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-purple-500/15 text-purple-400">Nudge</span>`;
+        bodyHtml = `<p class="mt-1.5 font-mono text-xs text-app-secondary flex items-center gap-1.5"><i data-lucide="bell" class="w-3.5 h-3.5 text-purple-400"></i> ${escapeHtml(item.dueLabel || 'Reminder')}</p>`;
+      } else if (item.type === 'code') {
+        badge = `<span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded bg-rose-500/15 text-rose-400">Secret / Code</span>`;
+        bodyHtml = `<p class="mt-2 font-mono text-xs p-2 rounded-lg bg-app-primary border border-app ${blurClass}">${escapeHtml(item.title)}</p>`;
+      }
+
+      return `
+        <article class="rounded-2xl border border-app bg-app-secondary p-4 flex flex-col justify-between transition hover:border-app-muted ${item.snoozed ? 'opacity-60' : ''}">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              ${badge}
+              <div class="flex items-center gap-1">
+                <button onclick="snoozeItem('${item.id}')" title="Snooze" class="p-1 rounded-lg text-app-muted hover:text-app-primary hover:bg-app-tertiary transition">
+                  <i data-lucide="alarm-clock" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="deleteItem('${item.id}')" title="Delete" class="p-1 rounded-lg text-app-muted hover:text-rose-500 hover:bg-app-tertiary transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+            ${item.type !== 'code' ? `<h3 class="font-semibold text-sm leading-snug ${item.type === 'wifi' ? '' : blurClass}">${escapeHtml(item.title)}</h3>` : ''}
+            ${bodyHtml}
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-app flex items-center justify-between font-mono text-[10px] text-app-muted">
+            <span>${new Date(item.createdAt).toLocaleDateString()}</span>
+            ${item.snoozed ? '<span class="text-amber-500">Snoozed</span>' : '<span>Local</span>'}
+          </div>
+        </article>
+      `;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    // View Router
+    function renderView() {
+      const container = document.getElementById('view-container');
+      const tab = state.activeTab;
+      const q = state.searchQuery;
+      const cur = state.profile.currency || '€';
+
+      let filtered = state.items.filter(item => {
+        if (!q) return true;
+        return (item.title || '').toLowerCase().includes(q) ||
+               (item.store || '').toLowerCase().includes(q) ||
+               (item.ocrText || '').toLowerCase().includes(q) ||
+               (item.url || '').toLowerCase().includes(q);
+      });
+
+      if (tab === 'all') {
+        if (state.filterPill !== 'all') {
+          filtered = filtered.filter(i => i.type === state.filterPill);
+        }
+
+        const pills = [
+          { id: 'all', label: 'All Items' },
+          { id: 'receipt', label: 'Receipts & Warranty' },
+          { id: 'link', label: 'Links' },
+          { id: 'wifi', label: 'Wi-Fi & QR' },
+          { id: 'reminder', label: 'Reminders' },
+          { id: 'note', label: 'Notes' }
+        ];
+
+        container.innerHTML = `
+          <div class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar pb-1">
+            <div class="flex items-center gap-1.5">
+              ${pills.map(p => `
+                <button onclick="setFilterPill('${p.id}')" class="px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition ${state.filterPill === p.id ? 'bg-app-accent border-transparent' : 'bg-app-secondary border-app text-app-secondary hover:text-app-primary'}">
+                  ${p.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${filtered.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${filtered.map(renderCard).join('')}
+            </div>
+          ` : `
+            <div class="rounded-2xl border border-dashed border-app bg-app-secondary p-10 text-center space-y-3">
+              <div class="w-10 h-10 rounded-xl bg-app-tertiary mx-auto flex items-center justify-center text-app-secondary">
+                <i data-lucide="inbox" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="font-display font-bold text-base">Your Stash is Clean</h3>
+                <p class="text-xs text-app-secondary max-w-md mx-auto mt-1">Type a note, paste a link, drop a live GPS pin, or scan a receipt with real OCR.</p>
+              </div>
+              <div class="pt-1 flex flex-wrap items-center justify-center gap-2">
+                <button onclick="document.getElementById('omni-input').focus()" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Add First Item</button>
+                <button onclick="setTab('radar')" class="px-4 py-2 rounded-xl border border-app bg-app-primary text-xs font-medium">Open Live Radar</button>
+              </div>
+            </div>
+          `}
+        `;
+      } else if (tab === 'radar') {
+        const isLive = watchId !== null;
+        const blurCoords = state.vaultLocked ? 'blur-sm select-none' : '';
+
+        container.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display font-bold text-lg">Live Family & Device Radar</h2>
+              <p class="text-xs text-app-secondary">Broadcast your live GPS beacon, share one-tap ping links, or track family members, devices, and parked cars.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="toggleLiveBeacon()" class="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${isLive ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-black'}">
+                <i data-lucide="${isLive ? 'radio' : 'navigation'}" class="w-4 h-4 ${isLive ? 'animate-pulse' : ''}"></i>
+                <span>${isLive ? 'Stop Live GPS' : 'Broadcast My Live GPS'}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive OpenStreetMap -->
+          <div class="rounded-2xl border border-app bg-app-secondary overflow-hidden shadow-sm">
+            <div id="radar-map" class="w-full h-72 sm:h-80 bg-app-tertiary"></div>
+          </div>
+
+          <!-- Add Family Member / Device / Parking Pin Form -->
+          <div class="rounded-2xl border border-app bg-app-secondary p-4 space-y-3">
+            <p class="font-mono text-[11px] uppercase text-app-muted">Add Family Member, Device, or Location Pin</p>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input id="rad-name" type="text" placeholder="Name (e.g. Son's Phone, Car)" class="px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+              <select id="rad-cat" class="px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none">
+                <option value="family">Family Member</option>
+                <option value="device">Phone / Tablet / Tag</option>
+                <option value="vehicle">Car / Parking Spot</option>
+                <option value="pin">Saved Place</option>
+              </select>
+              <input id="rad-coords" type="text" placeholder="Paste Google Maps link, Ping link, or lat,lng" class="px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+              <div class="flex gap-2">
+                <input id="rad-note" type="text" placeholder="Note (e.g. Level B2)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+                <button onclick="addManualTrackedLocation()" class="px-3.5 py-2 rounded-xl bg-app-accent text-xs font-semibold shrink-0">Add</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tracked Roster Cards -->
+          ${state.trackedEntities.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${state.trackedEntities.map(ent => {
+                const badgeColor = ent.category === 'family' ? 'bg-emerald-500/15 text-emerald-500' : ent.category === 'device' ? 'bg-sky-500/15 text-sky-400' : ent.category === 'vehicle' ? 'bg-amber-500/15 text-amber-500' : 'bg-purple-500/15 text-purple-400';
+                const distText = (myCoords && ent.id !== 'self_beacon')
+                  ? `${calcDistanceKm(myCoords.lat, myCoords.lng, ent.lat, ent.lng).toFixed(2)} km away`
+                  : '';
+                const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${ent.lat},${ent.lng}&travelmode=driving`;
+
+                return `
+                  <article class="rounded-2xl border border-app bg-app-secondary p-4 flex flex-col justify-between space-y-3">
+                    <div>
+                      <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="font-mono text-[10px] uppercase px-2 py-0.5 rounded ${badgeColor}">${escapeHtml(ent.category)}</span>
+                        <div class="flex items-center gap-1">
+                          <button onclick="copyLivePingLink('${ent.id}')" title="Copy Shareable Live Ping Link" class="p-1 rounded-lg text-app-muted hover:text-emerald-500 hover:bg-app-tertiary transition">
+                            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                          </button>
+                          <button onclick="removeTrackedEntity('${ent.id}')" title="Remove" class="p-1 rounded-lg text-app-muted hover:text-rose-500 hover:bg-app-tertiary transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                          </button>
+                        </div>
+                      </div>
+
+                      <h3 onclick="focusEntityOnMap('${ent.id}')" class="font-semibold text-sm cursor-pointer hover:text-emerald-500 transition flex items-center gap-1.5">
+                        ${escapeHtml(ent.name)}
+                      </h3>
+                      ${ent.note ? `<p class="text-xs text-app-secondary mt-0.5">${escapeHtml(ent.note)}</p>` : ''}
+
+                      <div class="mt-2.5 p-2 rounded-xl bg-app-primary border border-app font-mono text-[11px] flex items-center justify-between ${blurCoords}">
+                        <span>${ent.lat.toFixed(5)}, ${ent.lng.toFixed(5)}</span>
+                        ${ent.battery !== null ? `<span class="text-emerald-500">${ent.battery}% bat</span>` : ''}
+                      </div>
+                    </div>
+
+                    <div class="pt-2.5 border-t border-app flex items-center justify-between text-[11px] font-mono">
+                      <span class="text-app-muted">${distText || new Date(ent.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      <div class="flex items-center gap-2">
+                        <button onclick="focusEntityOnMap('${ent.id}')" class="text-app-secondary hover:text-app-primary">Locate</button>
+                        <a href="${gmapsUrl}" target="_blank" rel="noopener" class="text-emerald-500 hover:underline flex items-center gap-0.5">
+                          Maps <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+                        </a>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="rounded-2xl border border-dashed border-app bg-app-secondary p-8 text-center space-y-2">
+              <p class="text-xs text-app-secondary">No active beacons or pins yet. Click <strong>Broadcast My Live GPS</strong> above or paste a shared location link from a family member.</p>
+            </div>
+          `}
+        `;
+
+        setTimeout(initRadarMap, 30);
+      } else if (tab === 'receipts') {
+        const receipts = filtered.filter(i => i.type === 'receipt');
+        container.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display font-bold text-lg">Receipts & Warranty Vault</h2>
+              <p class="text-xs text-app-secondary">Real local OCR extraction + automated 24-month warranty tracking.</p>
+            </div>
+            <label class="px-3.5 py-2 rounded-xl bg-app-accent text-xs font-semibold cursor-pointer flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i> Scan Receipt
+              <input type="file" accept="image/*" onchange="handleImageUpload(event)" class="hidden" />
+            </label>
+          </div>
+          ${receipts.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${receipts.map(renderCard).join('')}
+            </div>
+          ` : `
+            <div class="rounded-2xl border border-dashed border-app bg-app-secondary p-10 text-center space-y-3">
+              <h3 class="font-display font-bold text-base">No Receipts Logged Yet</h3>
+              <p class="text-xs text-app-secondary max-w-md mx-auto">Upload a photo of any receipt or warranty slip—Stash extracts text and prices automatically in your browser.</p>
+              <label class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold cursor-pointer">
+                <i data-lucide="scan-line" class="w-4 h-4"></i> Scan First Receipt
+                <input type="file" accept="image/*" onchange="handleImageUpload(event)" class="hidden" />
+              </label>
+            </div>
+          `}
+        `;
+      } else if (tab === 'subscriptions') {
+        const monthlyTotal = state.subscriptions.reduce((sum, s) => sum + Number(s.cost || 0), 0);
+        const yearlyTotal = monthlyTotal * 12;
+
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="rounded-2xl border border-app bg-app-secondary p-4">
+              <span class="font-mono text-[11px] text-app-muted uppercase">Monthly Burn Rate</span>
+              <p class="font-display font-bold text-2xl mt-1">${cur}${monthlyTotal.toFixed(2)}</p>
+            </div>
+            <div class="rounded-2xl border border-app bg-app-secondary p-4">
+              <span class="font-mono text-[11px] text-app-muted uppercase">Projected Yearly</span>
+              <p class="font-display font-bold text-2xl mt-1">${cur}${yearlyTotal.toFixed(2)}</p>
+            </div>
+            <div class="rounded-2xl border border-app bg-app-secondary p-4">
+              <span class="font-mono text-[11px] text-app-muted uppercase">Active Services</span>
+              <p class="font-display font-bold text-2xl mt-1">${state.subscriptions.length}</p>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-app bg-app-secondary p-4 flex flex-col sm:flex-row gap-2">
+            <input id="sub-name" type="text" placeholder="Service name (e.g. Spotify)" class="flex-1 px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+            <input id="sub-cost" type="number" step="0.01" placeholder="Cost (${cur}/mo)" class="w-full sm:w-32 px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+            <input id="sub-date" type="date" class="w-full sm:w-40 px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+            <button onclick="addSubscription()" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Add Service</button>
+          </div>
+
+          ${state.subscriptions.length ? `
+            <div class="space-y-2.5">
+              ${state.subscriptions.map(s => `
+                <div class="rounded-2xl border border-app bg-app-secondary p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h4 class="font-semibold text-sm">${escapeHtml(s.name)}</h4>
+                      ${s.cancelFlag ? '<span class="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-500/15 text-rose-500">Cancel Reminder Set</span>' : ''}
+                    </div>
+                    <p class="font-mono text-xs text-app-muted mt-0.5">Next renewal: ${escapeHtml(s.nextDate)}</p>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <span class="font-mono font-bold text-sm">${cur}${Number(s.cost).toFixed(2)}/mo</span>
+                    <button onclick="toggleCancelFlag('${s.id}')" class="px-2.5 py-1 rounded-lg border border-app text-[11px] font-mono hover:bg-app-tertiary">
+                      ${s.cancelFlag ? 'Keep' : 'Flag Cancel'}
+                    </button>
+                    <button onclick="deleteSub('${s.id}')" class="p-1.5 text-app-muted hover:text-rose-500">
+                      <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="rounded-2xl border border-dashed border-app bg-app-secondary p-8 text-center">
+              <p class="text-xs text-app-secondary">No subscriptions added yet. Enter your first recurring bill above to track monthly and annual spend.</p>
+            </div>
+          `}
+        `;
+      } else if (tab === 'vault') {
+        const vaultItems = filtered.filter(i => i.type === 'wifi' || i.type === 'code');
+        container.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display font-bold text-lg">Quick Vault & Camera-Scannable Wi-Fi</h2>
+              <p class="text-xs text-app-secondary">Tap QR on any Wi-Fi card for guests to join instantly via phone camera.</p>
+            </div>
+            <button onclick="openPinModal()" class="px-3.5 py-2 rounded-xl border border-app bg-app-secondary text-xs font-mono flex items-center gap-1.5">
+              <i data-lucide="${state.vaultLocked ? 'unlock' : 'lock'}" class="w-3.5 h-3.5"></i>
+              ${state.vaultLocked ? 'Unlock Vault' : 'Lock Vault'}
+            </button>
+          </div>
+          ${vaultItems.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${vaultItems.map(renderCard).join('')}
+            </div>
+          ` : `
+            <div class="rounded-2xl border border-dashed border-app bg-app-secondary p-10 text-center space-y-3">
+              <h3 class="font-display font-bold text-base">Your Quick Vault is Empty</h3>
+              <p class="text-xs text-app-secondary max-w-md mx-auto">Type <code class="font-mono px-1.5 py-0.5 rounded bg-app-tertiary">wifi: Network / Password</code> or any PIN/locker code in the capture bar above.</p>
+              <button onclick="fillOmni('wifi: MyWiFi / Password123')" class="px-4 py-2 rounded-xl bg-app-accent text-xs font-semibold">Add Wi-Fi Card</button>
+            </div>
+          `}
+        `;
+      } else if (tab === 'shared') {
+        const activeSpace = getActiveSpace();
+        const settlements = calculateSettlements(activeSpace);
+
+        container.innerHTML = `
+          <div class="rounded-2xl border border-app bg-app-secondary p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                ${state.sharedSpaces.map(sp => `
+                  <button onclick="switchSharedSpace('${sp.id}')" class="px-3 py-1.5 rounded-xl text-xs font-medium border transition ${sp.id === activeSpace.id ? 'bg-app-accent border-transparent' : 'bg-app-primary border-app text-app-secondary hover:text-app-primary'}">
+                    ${escapeHtml(sp.title)}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input id="new-space-name" type="text" placeholder="New list/trip name..." class="px-2.5 py-1.5 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+                <button onclick="createNewSharedSpace()" class="px-3 py-1.5 rounded-xl border border-app bg-app-primary hover:bg-app-tertiary text-xs font-mono">+ Space</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="rounded-2xl border border-app bg-app-secondary p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-base">${escapeHtml(activeSpace.title)} — Checklist</h3>
+                <button onclick="navigator.clipboard?.writeText(window.location.href); showToast('Share link copied')" class="text-[11px] font-mono text-emerald-500 hover:underline flex items-center gap-1">
+                  <i data-lucide="share-2" class="w-3 h-3"></i> Share
+                </button>
+              </div>
+              <div class="flex gap-2">
+                <input id="shared-item-input" onkeydown="if(event.key==='Enter') addSharedCheckItem()" type="text" placeholder="Add item to list..." class="flex-1 px-3 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+                <button onclick="addSharedCheckItem()" class="px-3.5 py-2 rounded-xl bg-app-accent text-xs font-semibold">Add</button>
+              </div>
+              ${activeSpace.items.length ? `
+                <div class="space-y-2">
+                  ${activeSpace.items.map(item => `
+                    <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-app bg-app-primary cursor-pointer">
+                      <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleSharedItem('${item.id}')" class="rounded accent-emerald-500" />
+                      <span class="text-xs ${item.done ? 'line-through text-app-muted' : ''}">${escapeHtml(item.text)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              ` : `<p class="text-xs text-app-muted py-4 text-center">No checklist items in this space yet.</p>`}
+            </div>
+
+            <div class="rounded-2xl border border-app bg-app-secondary p-5 space-y-4">
+              <h3 class="font-display font-bold text-base">Fair Bill Splitter</h3>
+              <div class="grid grid-cols-3 gap-2">
+                <input id="exp-desc" type="text" placeholder="Expense" class="px-2.5 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+                <input id="exp-amount" type="number" step="0.01" placeholder="${cur}0.00" class="px-2.5 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+                <input id="exp-payer" type="text" placeholder="Paid by" class="px-2.5 py-2 rounded-xl border border-app bg-app-primary text-xs focus:outline-none" />
+              </div>
+              <button onclick="addSharedExpense()" class="w-full py-2 rounded-xl bg-app-accent text-xs font-semibold">Log Expense</button>
+
+              ${activeSpace.expenses.length ? `
+                <div class="space-y-1.5">
+                  ${activeSpace.expenses.map(e => `
+                    <div class="flex items-center justify-between text-xs p-2 rounded-lg bg-app-primary border border-app">
+                      <span>${escapeHtml(e.desc)} <span class="text-app-muted">(${escapeHtml(e.paidBy)})</span></span>
+                      <span class="font-mono font-semibold">${cur}${Number(e.amount).toFixed(2)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
+                <span class="font-mono text-[10px] uppercase text-emerald-500 font-semibold">Settlement Summary</span>
+                ${settlements.map(line => `<p class="font-mono text-xs">${escapeHtml(line)}</p>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      lucide.createIcons();
+    }
+
+    // Global Keyboard Shortcuts
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('global-search').focus();
+      } else if (e.key === 'Escape') {
+        closePinModal();
+        document.getElementById('qr-modal').classList.add('hidden');
+        document.getElementById('backup-modal').classList.add('hidden');
+      }
+    });
+
+    // Boot
+    checkIncomingPingHash();
+    setTheme(state.theme);
+    updateLockIcon();
+    updateBadges();
+    updateWorkspaceHeader();
+    renderAlertBanner();
+    setTab(state.activeTab);
+
+    if (!state.setupCompleted && state.items.length === 0 && state.subscriptions.length === 0 && state.trackedEntities.length === 0) {
+      openSetupWizard(0);
+    }
+  </script>
+</body>
+</html>
